@@ -1,0 +1,10 @@
+# Local
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
+.env
+
+# Apps Script / clasp local state
+.clasprc.json
+.clasp.json.bak
