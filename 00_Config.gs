@@ -11,7 +11,7 @@
 
 const APP = {
   NAME: 'AI Content Studio',
-  VERSION: '5.4.14',
+  VERSION: '5.4.16',
 
   // OpenRouter free models (verified working on 2026-12-05)
   DEFAULT_TEXT_MODEL: 'nvidia/nemotron-3-ultra-550b-a55b:free',

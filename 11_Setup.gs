@@ -40,7 +40,7 @@ function doGet(e) {
 
   if (action === 'setup') {
     const required = prop('SETUP_KEY');
-    if (required && String(params.key || '') !== required) {
+    if (!required || String(params.key || '') !== required) {
       return textOutput('forbidden');
     }
     try {
@@ -52,6 +52,17 @@ function doGet(e) {
     }
   }
 
+  // One-time rotation: works with the legacy key only until ADMIN_KEY exists.
+  if (action === 'rotateadmin') {
+    const current = prop('ADMIN_KEY');
+    if (String(params.key || '') !== current) return textOutput('forbidden');
+    const next = String(params.value || '').trim() || Utilities.getUuid().replace(/-/g, '');
+    if (next.length < 24) return textOutput('ERROR: key too short');
+    setProp('ADMIN_KEY', next);
+    if (!hasProp('SETUP_KEY')) setProp('SETUP_KEY', Utilities.getUuid().replace(/-/g, ''));
+    return textOutput(JSON.stringify({ ok: true, admin_key: next, setup_key: prop('SETUP_KEY') }, null, 2));
+  }
+
   if (action === 'webhook') {
     try {
       return textOutput(JSON.stringify(setWebhookNow(), null, 2));
@@ -61,7 +72,7 @@ function doGet(e) {
   }
 
   if (action === 'selftest') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     try {
       return textOutput(JSON.stringify(runSelfTest(), null, 2));
     } catch (err) {
@@ -70,7 +81,7 @@ function doGet(e) {
   }
 
   if (action === 'importstyle') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     try {
       const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
       if (!chatId) return textOutput('ERROR: no chat id');
@@ -82,7 +93,7 @@ function doGet(e) {
   }
 
   if (action === 'styleprofile') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     const profile = getStyleProfile(chatId);
     const samples = getStyleSamples(chatId).map(function (s) {
@@ -92,7 +103,7 @@ function doGet(e) {
   }
 
   if (action === 'setkey') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const provider = String(params.provider || '').toLowerCase();
     const value = String(params.value || '').trim();
     const allowed = {
@@ -113,7 +124,7 @@ function doGet(e) {
   }
 
   if (action === 'providercheck') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     try {
       return textOutput(JSON.stringify(providerCheckReport(), null, 2));
     } catch (err) {
@@ -122,7 +133,7 @@ function doGet(e) {
   }
 
   if (action === 'freestatus') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     return textOutput(JSON.stringify({
       free: freeProviderStatus(),
       shared: sharedQuotaSummary()
@@ -130,7 +141,7 @@ function doGet(e) {
   }
 
   if (action === 'freeai') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     const prompt = String(params.prompt || 'Ответь одним словом: работает');
     const started = Date.now();
@@ -159,7 +170,7 @@ function doGet(e) {
   }
 
   if (action === 'testimage') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     try {
       const result = pollinationsImage(params.prompt || 'a lighthouse at dawn, cinematic, no text', {
         width: 1024,
@@ -182,7 +193,7 @@ function doGet(e) {
   }
 
   if (action === 'testvideo') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     try {
       const result = pollinationsVideoSubmit(params.prompt || 'a paper boat on a calm river at sunrise, cinematic, no text', {
         duration: Number(params.duration || 4),
@@ -202,7 +213,7 @@ function doGet(e) {
   }
 
   if (action === 'ltxvideo') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     try {
       const submit = ltxVideoSubmit(params.prompt || 'a paper boat on a calm river at sunrise, cinematic, no text', {
         duration: Number(params.duration || APP.LTX_VIDEO_DURATION)
@@ -214,7 +225,7 @@ function doGet(e) {
   }
 
   if (action === 'ltxstatus') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const jobId = String(params.job || params.id || '');
     if (!jobId) return textOutput('ERROR: no job id');
     try {
@@ -225,7 +236,7 @@ function doGet(e) {
   }
 
   if (action === 'videodraft') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     const id = String(params.id || '').trim();
     if (!chatId) return textOutput('ERROR: no chat id');
@@ -241,7 +252,7 @@ function doGet(e) {
   }
 
   if (action === 'generate' || action === 'generate_async') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     if (!chatId) return textOutput('ERROR: no chat id');
     const type = String(params.type || 'post').toLowerCase();
@@ -259,7 +270,7 @@ function doGet(e) {
   }
 
   if (action === 'research') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     const topic = String(params.topic || '').trim();
     if (!topic) return textOutput('ERROR: no topic');
@@ -277,7 +288,7 @@ function doGet(e) {
   }
 
   if (action === 'fetchurl') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const url = String(params.url || '').trim();
     if (!url) return textOutput('ERROR: no url');
     try {
@@ -308,7 +319,7 @@ function doGet(e) {
   }
 
   if (action === 'draft') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const draft = getDraft(String(params.id || ''));
     if (!draft) return textOutput('ERROR: draft not found');
     const research = draft.research_id && draft.chat_id
@@ -339,7 +350,7 @@ function doGet(e) {
   }
 
   if (action === 'drafts') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     const drafts = listDrafts(chatId, Number(params.limit || 5)).map(function (d) {
       return {
@@ -357,7 +368,7 @@ function doGet(e) {
   }
 
   if (action === 'deletedraft') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const id = String(params.id || '').trim();
     if (!id) return textOutput('ERROR: no draft id');
     const chatId = String(params.chat || '').trim();
@@ -371,7 +382,7 @@ function doGet(e) {
   }
 
   if (action === 'deletesetting') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || '').trim();
     if (!chatId) return textOutput('ERROR: no chat id');
     const deleted = deleteSettingByChat(chatId);
@@ -379,7 +390,7 @@ function doGet(e) {
   }
 
   if (action === 'setchannel') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     if (!chatId) return textOutput('ERROR: no chat id');
     try {
@@ -390,7 +401,7 @@ function doGet(e) {
   }
 
   if (action === 'publish') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     const id = String(params.id || '').trim();
     if (!chatId) return textOutput('ERROR: no chat id');
@@ -406,17 +417,17 @@ function doGet(e) {
   }
 
   if (action === 'styleaudit') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     return textOutput(JSON.stringify(styleIsolationReport(), null, 2));
   }
 
   if (action === 'styletest') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     return textOutput(JSON.stringify(styleIsolationSelfTest(), null, 2));
   }
 
   if (action === 'userinfo') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || '');
     if (!chatId) return textOutput('ERROR: no chat id');
     const row = userRow(chatId);
@@ -447,7 +458,7 @@ function doGet(e) {
   }
 
   if (action === 'userkeys') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || '');
     if (!chatId) return textOutput('ERROR: no chat id');
     const keys = {};
@@ -468,7 +479,7 @@ function doGet(e) {
   }
 
   if (action === 'setuserkey') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || '');
     const provider = String(params.provider || '').toLowerCase();
     const value = params.value === undefined ? null : String(params.value || '').trim();
@@ -487,7 +498,7 @@ function doGet(e) {
   }
 
   if (action === 'quotas') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     return textOutput(JSON.stringify({
       shared: sharedQuotaSummary(),
       limits: {
@@ -507,7 +518,7 @@ function doGet(e) {
   }
 
   if (action === 'videojobs') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || '');
     const jobs = listVideoJobs(null)
       .filter(function (j) { return !chatId || String(j.chat_id) === String(chatId); })
@@ -530,7 +541,7 @@ function doGet(e) {
   }
 
   if (action === 'admin') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const users = readTable(SHEETS.USER_KEYS).map(function (r) {
       return {
         chat_id: r.chat_id,
@@ -573,7 +584,7 @@ function doGet(e) {
   }
 
   if (action === 'diag') {
-    if (String(params.key || '') !== SELFTEST_KEY) return textOutput('forbidden');
+    if (!adminKeyOk(params)) return textOutput('forbidden');
     const chatId = String(params.chat || prop('OWNER_CHAT_ID') || '');
     const logs = readTable(SHEETS.LOGS).slice(-12).map(function (r) {
       return { at: r.created_at || r.timestamp || '', level: r.level, action: r.action, message: truncate(r.message, 300, '…'), chat: r.chat_id };
@@ -622,7 +633,20 @@ function okOutput() {
   return HtmlService.createHtmlOutput('ok');
 }
 
-const SELFTEST_KEY = 'st_5f2c9a71';
+// Admin key lives only in Script Properties (ADMIN_KEY), never in source.
+// Fail closed: with no property set, every guarded action is denied.
+function adminKey() {
+  return prop('ADMIN_KEY');
+}
+
+function adminKeyOk(params) {
+  const expected = adminKey();
+  const given = String((params && params.key) || '');
+  if (!expected || !given || expected.length !== given.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ given.charCodeAt(i);
+  return diff === 0;
+}
 
 function runSelfTest() {
   const out = { version: APP.VERSION, time: nowIso() };
